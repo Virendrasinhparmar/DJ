@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nyota DJ Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @keyframes bounce { 0%, 100% { height: 8px; } 50% { height: 24px; } }
+    .eq-bar { animation: bounce 1.2s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#060D1F] p-6 text-slate-200 font-sans">
+  <div class="max-w-6xl mx-auto h-full flex flex-col">
+    <!-- Header -->
+    <div class="flex justify-between items-center mb-8 border-b border-slate-800 pb-6">
+      <div class="flex items-center gap-4">
+        <div class="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center">
+          <i data-lucide="radio" class="text-[#060D1F] w-7 h-7"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-white">Nyota DJ Console</h1>
+          <p class="text-amber-500 text-sm font-medium tracking-widest uppercase mt-1">Live Sangeet Session</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 bg-slate-800/50 px-4 py-2 rounded-full border border-slate-700/50">
+        <span class="relative flex h-3 w-3"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span><span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span></span>
+        <span class="text-sm font-medium text-slate-300">Live Sync Active</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 flex-grow">
+      <!-- Left Column: Now Playing -->
+      <div class="lg:col-span-1 flex flex-col gap-6">
+        <h2 class="text-lg font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+          <i data-lucide="volume-2" class="w-5 h-5 text-amber-500"></i> Now Playing
+        </h2>
+        <div class="bg-slate-800/80 rounded-2xl border border-amber-500/50 p-6 shadow-[0_0_30px_rgba(245,158,11,0.15)] relative overflow-hidden h-full min-h-[300px]" id="now-playing-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Right Column: Queue -->
+      <div class="lg:col-span-2 flex flex-col gap-6">
+        <div class="flex justify-between items-end">
+          <h2 class="text-lg font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+            <i data-lucide="list-music" class="w-5 h-5 text-blue-400"></i> Live Song Requests
+          </h2>
+          <span id="queue-count" class="text-sm font-medium bg-slate-800 px-3 py-1 rounded-full text-amber-500 border border-slate-700">0 in queue</span>
+        </div>
+        <div id="queue-list" class="space-y-4 overflow-y-auto pr-2 pb-24">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // YOUR FULL FIREBASE CONFIG
+    const firebaseConfig = {
+      apiKey: "AIzaSyDEHDPUd5OabtmKL31xMm5aeP_L34E8t6I",
+      authDomain: "nyota-sangeet.firebaseapp.com",
+      projectId: "nyota-sangeet",
+      storageBucket: "nyota-sangeet.firebasestorage.app",
+      messagingSenderId: "1014106977798",
+      appId: "1:1014106977798:web:c552e98cc573a926e9b587"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    lucide.createIcons();
+
+    let queue = [];
+
+    // Listen to "Now Playing"
+    onSnapshot(doc(db, "state", "now_playing"), (doc) => {
+      const data = doc.data();
+      renderNowPlaying(data);
+    });
+
+    // Listen to "Requests" Queue
+    const q = query(collection(db, "requests"), orderBy("timestamp", "asc"));
+    onSnapshot(q, (snapshot) => {
+      queue = [];
+      snapshot.forEach((doc) => {
+        queue.push({ id: doc.id, ...doc.data() });
+      });
+      renderQueue();
+    });
+
+    function renderNowPlaying(nowPlaying) {
+      const container = document.getElementById('now-playing-container');
+      container.innerHTML = `<div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-400"></div>`;
+      
+      if (nowPlaying && nowPlaying.song) {
+        container.innerHTML += `
+          <div class="relative z-10 flex flex-col h-full justify-center">
+            <div class="flex items-end gap-1 mb-6 h-8">
+              ${[1,2,3,4,5,6,7,8].map(i => `<div class="w-2 bg-amber-500 rounded-t-sm eq-bar" style="animation-delay: ${i * 0.1}s"></div>`).join('')}
+            </div>
+            <h3 class="text-3xl font-bold text-white mb-2 leading-tight">${nowPlaying.song}</h3>
+            <p class="text-amber-400 font-medium text-lg mb-6">${nowPlaying.artist}</p>
+            <div class="bg-slate-900/50 rounded-xl p-4 border border-slate-700/50">
+              <p class="text-xs text-slate-400 uppercase tracking-wider mb-1">Requested By</p>
+              <p class="text-white font-medium mb-3">${nowPlaying.requestedBy}</p>
+              ${nowPlaying.dedication ? `<p class="text-xs text-slate-400 uppercase tracking-wider mb-1">Dedication</p><p class="text-slate-300 italic text-sm">"${nowPlaying.dedication}"</p>` : ''}
+            </div>
+          </div>
+        `;
+      } else {
+        container.innerHTML += `<div class="flex flex-col items-center justify-center h-full text-slate-500 py-10"><p>Nothing playing right now</p></div>`;
+      }
+    }
+
+    function renderQueue() {
+      const list = document.getElementById('queue-list');
+      document.getElementById('queue-count').innerText = `${queue.length} in queue`;
+      
+      if (queue.length === 0) {
+        list.innerHTML = `<div class="text-center py-20 bg-slate-800/30 rounded-2xl border border-dashed border-slate-700 text-slate-500"><p class="text-lg">The queue is empty.</p></div>`;
+        return;
+      }
+
+      list.innerHTML = queue.map((req, idx) => `
+        <div class="bg-slate-800/80 rounded-xl border border-slate-700/50 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div class="flex-grow">
+            <div class="flex items-center gap-3 mb-1">
+              <span class="text-slate-500 font-mono text-sm w-5">${idx + 1}.</span>
+              <h3 class="text-xl font-bold text-white">${req.song}</h3>
+              <span class="text-slate-400">•</span><p class="text-slate-300">${req.artist}</p>
+            </div>
+            <div class="ml-8">
+              <p class="text-sm text-amber-500/80 flex items-center gap-2">${req.requestedBy}</p>
+              ${req.dedication ? `<p class="text-sm text-slate-400 mt-1 italic pl-5 border-l-2 border-slate-700">"${req.dedication}"</p>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="window.playSong('${req.id}')" class="bg-gradient-to-r from-emerald-600 to-emerald-500 text-white px-5 py-2.5 rounded-lg font-medium shadow-lg">Play Now</button>
+            <button onclick="window.deleteSong('${req.id}')" class="p-2.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg border border-transparent hover:border-slate-600">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.playSong = async function(id) {
+      const song = queue.find(q => q.id === id);
+      if(song) {
+        await setDoc(doc(db, "state", "now_playing"), {
+          song: song.song, artist: song.artist, requestedBy: song.requestedBy, dedication: song.dedication
+        });
+        await deleteDoc(doc(db, "requests", id));
+      }
+    };
+
+    window.deleteSong = async function(id) {
+      await deleteDoc(doc(db, "requests", id));
+    };
+  </script>
+</body>
+</html>
